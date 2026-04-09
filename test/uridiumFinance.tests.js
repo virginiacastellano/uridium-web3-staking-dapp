@@ -6,7 +6,7 @@ require('chai')
 .use(require('chai-as-promised'))
 .should()
 
-contract('DecentralBank', ([owner, customer]) => {
+contract('DecentralBank', ([owner, customer, rewardManager, outsider]) => {
     let tether, uri, decentralBank
 
     function tokens(number) {
@@ -14,15 +14,11 @@ contract('DecentralBank', ([owner, customer]) => {
     }
 
     before(async () => {
-        //cargar contratos
         tether = await Tether.new()
         uri = await URI.new()
         decentralBank = await DecentralBank.new(uri.address, tether.address)
 
-        //transferir tokens al banco
         await uri.transfer(decentralBank.address, tokens('1000000'))
-
-        //transferir 100 tokens al cliente
         await tether.transfer(customer, tokens('100'), {from: owner})
     })
 
@@ -40,15 +36,32 @@ contract('DecentralBank', ([owner, customer]) => {
         })
     })
 
-    describe('Decentral Bank Deployed', async => {
+    describe('Decentral Bank Deployment', async () => {
         it('matches name successfully', async () => {
             const name = await decentralBank.name()
             assert.equal(name, 'Uridium Finance')
         })
 
-        it('contract has tokens', async () => {
+        it('contract starts with owner as reward manager', async () => {
+            const currentRewardManager = await decentralBank.rewardManager()
+            assert.equal(currentRewardManager, owner)
+        })
+
+        it('contract has reward tokens', async () => {
             let balance = await uri.balanceOf(decentralBank.address)
-            assert.equal(balance, tokens('1000000'))
+            assert.equal(balance.toString(), tokens('1000000'))
+        })
+    })
+
+    describe('Role Management', async () => {
+        it('owner can assign reward manager', async () => {
+            await decentralBank.setRewardManager(rewardManager, { from: owner })
+            const currentRewardManager = await decentralBank.rewardManager()
+            assert.equal(currentRewardManager, rewardManager)
+        })
+
+        it('non-owner cannot assign reward manager', async () => {
+            await decentralBank.setRewardManager(outsider, { from: customer }).should.be.rejected
         })
     })
 
@@ -56,47 +69,49 @@ contract('DecentralBank', ([owner, customer]) => {
         it('rewards tokens for staking', async () => {
             let result
 
-            // Check Investor Balance
             result = await tether.balanceOf(customer)
             assert.equal(result.toString(), tokens('100'), 'customer mock wallet balance before staking')
-            
-            // Check Staking For Customer of 100 tokens
+
             await tether.approve(decentralBank.address, tokens('100'), {from: customer})
             await decentralBank.depositTokens(tokens('100'), {from: customer})
 
-            // Check Updated Balance of Customer
             result = await tether.balanceOf(customer)
-            assert.equal(result.toString(), tokens('0'), 'customer mock wallet balance after staking 100 tokens')     
-            
-            // Check Updated Balance of Decentral Bank
+            assert.equal(result.toString(), tokens('0'), 'customer mock wallet balance after staking 100 tokens')
+
             result = await tether.balanceOf(decentralBank.address)
-            assert.equal(result.toString(), tokens('100'), 'decentral bank mock wallet balance after staking from customer')     
-            
-            // Is Staking Update
+            assert.equal(result.toString(), tokens('100'), 'decentral bank mock wallet balance after staking from customer')
+
             result = await decentralBank.isStaking(customer)
             assert.equal(result.toString(), 'true', 'customer is staking status after staking')
 
-            // Issue Tokens
-            await decentralBank.issueTokens({from: owner})
+            result = await decentralBank.totalStaked()
+            assert.equal(result.toString(), tokens('100'), 'protocol tvl should track total staked')
 
-            // Ensure Only The Owner Can Issue Tokens
-            await decentralBank.issueTokens({from: customer}).should.be.rejected;
+            await decentralBank.issueTokens({from: rewardManager})
 
-            // Unstake Tokens
+            result = await uri.balanceOf(customer)
+            assert.equal(result.toString(), tokens('11.111111111111111111'), 'customer receives rewards based on stake')
+
+            await decentralBank.issueTokens({from: outsider}).should.be.rejected
+
             await decentralBank.unstakeTokens({from: customer})
 
-            // Check Unstaking Balances
-
             result = await tether.balanceOf(customer)
-            assert.equal(result.toString(), tokens('100'), 'customer mock wallet balance after unstaking')     
-            
-            // Check Updated Balance of Decentral Bank
+            assert.equal(result.toString(), tokens('100'), 'customer mock wallet balance after unstaking')
+
             result = await tether.balanceOf(decentralBank.address)
-            assert.equal(result.toString(), tokens('0'), 'decentral bank mock wallet balance after staking from customer')     
-            
-            // Is Staking Update
+            assert.equal(result.toString(), tokens('0'), 'decentral bank mock wallet balance after unstaking from customer')
+
             result = await decentralBank.isStaking(customer)
             assert.equal(result.toString(), 'false', 'customer is no longer staking after unstaking')
+        })
+
+        it('rejects zero-value staking', async () => {
+            await decentralBank.depositTokens(tokens('0'), {from: customer}).should.be.rejected
+        })
+
+        it('rejects unstake when there is no active stake', async () => {
+            await decentralBank.unstakeTokens({from: customer}).should.be.rejected
         })
     })
 })

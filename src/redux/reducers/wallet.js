@@ -15,6 +15,8 @@ import {
     LOAD_BANK_FAIL,
     LOAD_BANK_BALANCE_SUCCESS,
     LOAD_BANK_BALANCE_FAIL,
+    LOAD_BANK_METRICS_SUCCESS,
+    LOAD_BANK_METRICS_FAIL,
     SET_LOADING_SUCCESS,
     SET_LOADING_FAIL
 } from '../actions/types'
@@ -23,11 +25,15 @@ const initialState = {
     account: null,
     web3: null,
     tether: null,
-    tether_balance: null,
+    tether_balance: '0',
     uridium: null,
-    uridium_balance: null,
+    uridium_balance: '0',
     decentralBank: null,
-    stakingBalance: null,
+    stakingBalance: '0',
+    total_staked: '0',
+    total_rewards_issued: '0',
+    reward_manager: null,
+    protocol_paused: false,
     loading_success: false
 }
 
@@ -75,13 +81,19 @@ export default function wallet(state = initialState, action) {
                 ...state,
                 stakingBalance: payload
             }
+        case LOAD_BANK_METRICS_SUCCESS:
+            return {
+                ...state,
+                total_staked: payload.totalStaked,
+                total_rewards_issued: payload.totalRewardsIssued,
+                reward_manager: payload.rewardManager,
+                protocol_paused: payload.paused
+            }
         case SET_LOADING_SUCCESS:
             return {
                 ...state,
                 loading_success: payload
             }
-
-
 
         case LOAD_BLOCKCHAIN_DATA_FAIL:
             return {
@@ -101,7 +113,7 @@ export default function wallet(state = initialState, action) {
         case LOAD_TETHER_BALANCE_FAIL:
             return {
                 ...state,
-                tether_balance: null
+                tether_balance: '0'
             }
         case LOAD_URIDIUM_FAIL:
             return {
@@ -111,7 +123,7 @@ export default function wallet(state = initialState, action) {
         case LOAD_URIDIUM_BALANCE_FAIL:
             return {
                 ...state,
-                uridium_balance: null
+                uridium_balance: '0'
             }
         case LOAD_BANK_FAIL:
             return {
@@ -121,12 +133,20 @@ export default function wallet(state = initialState, action) {
         case LOAD_BANK_BALANCE_FAIL:
             return {
                 ...state,
-                stakingBalance: null
+                stakingBalance: '0'
+            }
+        case LOAD_BANK_METRICS_FAIL:
+            return {
+                ...state,
+                total_staked: '0',
+                total_rewards_issued: '0',
+                reward_manager: null,
+                protocol_paused: false
             }
         case SET_LOADING_FAIL:
             return {
                 ...state,
-                loading_success: null
+                loading_success: false
             }
 
         default:

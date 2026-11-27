@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
+import {IERC20} from '@openzeppelin/contracts/token/ERC20/IERC20.sol';
+import {SafeERC20} from '@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol';
 import './URI.sol';
 import './Tether.sol';
 
 contract DecentralBank {
+    using SafeERC20 for IERC20;
 
     string public name = 'Uridium Finance';
     address public owner;
@@ -73,7 +76,7 @@ contract DecentralBank {
     function depositTokens(uint _amount) public whenNotPaused {
         require(_amount > 0, 'amount cannot be 0');
 
-        tether.transferFrom(msg.sender, address(this), _amount);
+        IERC20(address(tether)).safeTransferFrom(msg.sender, address(this), _amount);
 
         stakingBalance[msg.sender] = stakingBalance[msg.sender] + _amount;
         totalStaked = totalStaked + _amount;
@@ -88,16 +91,18 @@ contract DecentralBank {
         emit TokensDeposited(msg.sender, _amount, stakingBalance[msg.sender]);
     }
 
-    function unstakeTokens() public whenNotPaused {
+    /// @notice Withdraw the full stake. Allowed even while paused, so users can always exit.
+    function unstakeTokens() public {
         uint balance = stakingBalance[msg.sender];
 
         require(balance > 0, 'Staking balance must be above 0');
 
-        tether.transfer(msg.sender, balance);
-
+        // Checks-Effects-Interactions: update state before the external call
         stakingBalance[msg.sender] = 0;
         totalStaked = totalStaked - balance;
         isStaking[msg.sender] = false;
+
+        IERC20(address(tether)).safeTransfer(msg.sender, balance);
 
         emit TokensUnstaked(msg.sender, balance);
     }
@@ -109,7 +114,7 @@ contract DecentralBank {
 
             if(reward > 0) {
                 totalRewardsIssued = totalRewardsIssued + reward;
-                uri.transfer(recipient, reward);
+                IERC20(address(uri)).safeTransfer(recipient, reward);
                 emit RewardIssued(recipient, reward);
             }
         }

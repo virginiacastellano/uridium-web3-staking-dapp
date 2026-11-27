@@ -1,0 +1,25 @@
+name: Tests de contratos
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  truffle-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 18
+      # Solo instalamos lo necesario para los contratos (no todo el frontend)
+      - name: Instalar dependencias de contratos
+        run: |
+          mkdir -p /tmp/deps && cd /tmp/deps && npm init -y >/dev/null
+          npm install truffle@5 ganache@7 @openzeppelin/contracts@5 chai@4 chai-as-promised@7 babel-register babel-polyfill
+      - name: Correr tests
+        run: |
+          ln -s /tmp/deps/node_modules node_modules
+          npx ganache --port 7545 --wallet.deterministic --logging.quiet &
+          sleep 5
+          npx truffle test

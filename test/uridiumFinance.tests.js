@@ -114,4 +114,41 @@ contract('DecentralBank', ([owner, customer, rewardManager, outsider]) => {
             await decentralBank.unstakeTokens({from: customer}).should.be.rejected
         })
     })
+
+    describe('Emergency Pause', async () => {
+        it('non-owner cannot pause', async () => {
+            await decentralBank.pause({from: customer}).should.be.rejected
+        })
+
+        it('blocks deposits and rewards while paused, but users can still withdraw', async () => {
+            await tether.approve(decentralBank.address, tokens('10'), {from: customer})
+            await decentralBank.depositTokens(tokens('10'), {from: customer})
+
+            await decentralBank.pause({from: owner})
+            assert.equal(await decentralBank.paused(), true)
+
+            await tether.approve(decentralBank.address, tokens('10'), {from: customer})
+            await decentralBank.depositTokens(tokens('10'), {from: customer}).should.be.rejected
+            await decentralBank.issueTokens({from: owner}).should.be.rejected
+
+            await decentralBank.unstakeTokens({from: customer})
+            const result = await tether.balanceOf(customer)
+            assert.equal(result.toString(), tokens('100'), 'user recovers the full stake while paused')
+
+            await decentralBank.unpause({from: owner})
+            assert.equal(await decentralBank.paused(), false)
+        })
+    })
+
+    describe('Accounting', async () => {
+        it('TVL goes back to zero after everyone withdraws', async () => {
+            const tvl = await decentralBank.totalStaked()
+            assert.equal(tvl.toString(), '0')
+        })
+
+        it('rejects deposits without enough allowance', async () => {
+            await tether.approve(decentralBank.address, 0, {from: customer})
+            await decentralBank.depositTokens(tokens('1'), {from: customer}).should.be.rejected
+        })
+    })
 })
